@@ -1,10 +1,14 @@
 import streamlit as st
+from streamlit.web import bootstrap
+from streamlit import config as _config
 import datetime
 from sqlite3 import connect
 from ecdsa import SigningKey
 import os
+import sys
 from fpdf import FPDF
 import numpy as np
+from multiprocessing import freeze_support
 
 def getDbConnection():
     assert os.path.exists("LeihDb.db") and os.path.isfile("LeihDb.db"), "LeihDb.db nicht vorhanden"
@@ -260,7 +264,7 @@ def create_abholschein(NameMieter, schuhCodeLeihBeginn):
     pdf.output(fname)
     st.write("PDF "+fname+" erstellt")
 
-if __name__ == "__main__":
+def run_app():
     if "randomSeed" not in st.session_state:
         st.session_state.randomSeed = 10*int(datetime.datetime.now().minute / 10.0)
     if "signingKey" not in st.session_state:
@@ -268,7 +272,7 @@ if __name__ == "__main__":
         with open("vereinSigningKey.pem", "rb") as fh:
             st.session_state.signingKey = SigningKey.from_pem(fh.read())
     for thing in ["userId",
-                  "userEncryptedPw"]:
+                "userEncryptedPw"]:
         if thing not in st.session_state:
             st.session_state[thing] = None
     runUpdateUsersDict = False
@@ -295,13 +299,13 @@ if __name__ == "__main__":
     greeting = "Leih me to the moon!"
     header = "Option auswählen links"
     navOptions = ["An/Abmelden",
-                  "Benutzer anlegen",
-                  "Benutzer verwalten",
-                  "Verträge verwalten",
-                  "Schuhinventar DB bearbeiten",
-                  "Kurs DB bearbeiten",
-                  "Vertrag anlegen"
-                  ]
+                "Benutzer anlegen",
+                "Benutzer verwalten",
+                "Verträge verwalten",
+                "Schuhinventar DB bearbeiten",
+                "Kurs DB bearbeiten",
+                "Vertrag anlegen"
+                ]
     navOption = st.sidebar.radio("Navigation", options=navOptions)
     if len(st.session_state.usersDict) == 0:
         navOption = navOptions[1]
@@ -634,19 +638,19 @@ if __name__ == "__main__":
                         st.write("Vertrag angelegt")
                         anrede_ = anrede+" " if anrede != "Keine Angabe" else ""
                         create_vertrag(anrede_+NameMieter,
-                                       NameSportler,
-                                       Geburtsdatum,
-                                       Strasse,
-                                       plz,
-                                       ort,
-                                       telefon,
-                                       email,
-                                       leihbeginnDatum,
-                                       schuhCodeLeihBeginn,
-                                       spindNummer,
-                                       mitgliedsNummer,
-                                       kursNummer,
-                                       str(st.session_state.vertraege["VertragDetailIndex"][-1]))
+                                    NameSportler,
+                                    Geburtsdatum,
+                                    Strasse,
+                                    plz,
+                                    ort,
+                                    telefon,
+                                    email,
+                                    leihbeginnDatum,
+                                    schuhCodeLeihBeginn,
+                                    spindNummer,
+                                    mitgliedsNummer,
+                                    kursNummer,
+                                    str(st.session_state.vertraege["VertragDetailIndex"][-1]))
                         create_buchungsbeleg(NameMieter, spindNummer, bezahlteKaution, BezahlMethode,
                                     str(st.session_state.vertraege["VertragDetailIndex"][-1]))
                         if spindNummer == 'NULL':                        
@@ -838,19 +842,19 @@ if __name__ == "__main__":
                         BezahlMethode = row[21]
                         Anrede_ = Anrede+" " if Anrede != "Keine Angabe" else ""
                         create_vertrag(Anrede_+NameMieter,
-                                       NameSportler,
-                                       Geburtsdatum,
-                                       Strasse,
-                                       plz,
-                                       Ort,
-                                       Telefon,
-                                       Email,
-                                       LeihbeginnDatum,
-                                       SchuhCodeLeihBeginn,
-                                       SpindNummer,
-                                       MitgliedsNummer,
-                                       KursNummer,
-                                       str(VertragDetailIndex))
+                                    NameSportler,
+                                    Geburtsdatum,
+                                    Strasse,
+                                    plz,
+                                    Ort,
+                                    Telefon,
+                                    Email,
+                                    LeihbeginnDatum,
+                                    SchuhCodeLeihBeginn,
+                                    SpindNummer,
+                                    MitgliedsNummer,
+                                    KursNummer,
+                                    str(VertragDetailIndex))
                         create_buchungsbeleg(NameMieter, SpindNummer, BezahlteKaution, BezahlMethode,
                                     str(VertragDetailIndex))
                         if SpindNummer == None:                        
@@ -932,5 +936,43 @@ if __name__ == "__main__":
                         st.table(filteredIntersect)
                     else:
                         st.write("Keine Überschneidungen")
-                    
-            
+
+def get_base_dir() -> str:
+    if getattr(sys, 'frozen', False):
+        return os.path.dirname(sys.executable)
+    else:
+        return os.path.dirname(__file__)
+
+def resolve_path(path:str) -> str:
+    if hasattr(sys, "_MEIPASS"):
+        return os.path.join(sys._MEIPASS, path)
+    return os.path.join(os.path.abspath(","), path)
+
+if __name__ == "__main__":
+    freeze_support()
+    try:
+        os.chdir(get_base_dir())
+        os.environ["STREAMLIT_GLOBAL_DEVELOPMENT_MODE"] = "false"
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        has_context = get_script_run_ctx() is not None
+        if has_context:
+            run_app()
+        else:
+            script_path = resolve_path(__file__) if not hasattr(sys, "_MEIPASS") else resolve_path("webInterface.py")
+            flag_opts = {
+                "global.developmentMode": False,
+                "server.port":8501,
+                "browser.serverPort":8501,
+                "server.headless":True,
+                "server.enableCORS":True,
+                "server.enableXsrfProtection":True,
+                "browser.gatherUsageStats":False
+            }
+            bootstrap.load_config_options(flag_options=flag_opts)
+            for key, value in flag_opts.items():
+                _config.set_option(key, value)
+            sys.argv = ["streamlit", "run", script_path]
+            bootstrap.run(script_path, False, [], flag_opts)
+    except Exception as e:
+        print(e)
+        input("Eine Taste zum Beenden drücken")
