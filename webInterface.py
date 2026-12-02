@@ -4,6 +4,7 @@ from sqlite3 import connect
 from ecdsa import SigningKey
 import os
 from fpdf import FPDF
+import numpy as np
 
 def getDbConnection():
     assert os.path.exists("LeihDb.db") and os.path.isfile("LeihDb.db"), "LeihDb.db nicht vorhanden"
@@ -59,10 +60,26 @@ def updateKostenDict():
     cur.close()
     conn.close()
 
-def updateVertragDict():
+def updateVertragDict(indexFilter = []) -> dict:
     conn = getDbConnection()
     cur = conn.cursor()
-    out = cur.execute("SELECT * FROM vertragDetails")
+    query0 = "SELECT * FROM vertragDetails"
+    query1 = query0
+    if indexFilter:
+        for ind in indexFilter:
+            try:
+                val = int(ind)
+                if val > 0:
+                    val = str(val)
+                    if "WHERE VertragDetailIndex" in query1:
+                        query1 += val+","
+                    else:
+                        query1 += " WHERE VertragDetailIndex IN ("+val+","
+            except:
+                pass
+        if query1[-1] == ",":
+            query1 = query1[:-1]+")"
+    out = cur.execute(query1)
     fields = ["VertragDetailIndex",
               "BearbeiterLeihBeginn",
               "BearbeiterLeihEnde",
@@ -85,15 +102,26 @@ def updateVertragDict():
               "SchuheGeschliffen",
               "NameMieter",
               "NameSportler",
-              "Geburtsdatum"]
-    st.session_state.vertraege = {}
-    for field in fields:
-        st.session_state.vertraege[field] = []
-    for row in out.fetchall():
-        for i, field in enumerate(fields):
-            st.session_state.vertraege[field].append(row[i])
+              "Geburtsdatum",
+              "OffenBeiVertragsende"]
+    temp = {}
+    if query0 == query1:
+        st.session_state.vertraege = {}
+        for field in fields:
+            st.session_state.vertraege[field] = []
+        for row in out.fetchall():
+            for i, field in enumerate(fields):
+                st.session_state.vertraege[field].append(row[i])
+    else:
+        temp = {}
+        for field in fields:
+            temp[field] = []
+        for row in out.fetchall():
+            for i, field in enumerate(fields):
+                temp[field].append(row[i])
     cur.close()
     conn.close()
+    return temp
 
 
 def create_vertrag(NameMieter,
@@ -147,7 +175,13 @@ def create_vertrag(NameMieter,
     pdf.cell(200, 10, txt=" ", new_x="LMARGIN", new_y="NEXT")
     pdf.cell(200, 10, txt="Ort, Datum, Unterschrift:", new_x="LMARGIN", new_y="NEXT")
     pdf.cell(200, 10, txt="vertragsIndex: "+vertragsIndex)
-    pdf.output("vertrag_"+NameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+".pdf")
+    fname = "vertrag_"+NameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+".pdf"
+    versuche = 1
+    while os.path.exists(fname):
+        fname = "vertrag_"+NameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+"_"+str(versuche)+".pdf"
+        versuche += 1
+    pdf.output(fname)
+    st.write("PDF "+fname+" erstellt")
 
 def create_buchungsbeleg(NameMieter, spindNummer, bezahlteKaution, BezahlMethode, vertragsIndex):
     pdf = FPDF()
@@ -171,7 +205,13 @@ def create_buchungsbeleg(NameMieter, spindNummer, bezahlteKaution, BezahlMethode
     pdf.cell(200, 10, txt="Handzeichen:", new_x="LMARGIN", new_y="NEXT")
     pdf.cell(200, 10, txt="Gebucht.", new_x="LMARGIN", new_y="NEXT")
     pdf.cell(200, 10, txt="vertragsIndex: "+vertragsIndex)
-    pdf.output("buchungsbeleg_"+NameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+".pdf")
+    fname = "buchungsbeleg_"+NameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+".pdf"
+    versuche = 1
+    while os.path.exists(fname):
+        fname = "buchungsbeleg_"+NameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+"_"+str(versuche)+".pdf"
+        versuche += 1
+    pdf.output(fname)
+    st.write("PDF "+fname+" erstellt")
 
 def create_rueckgabeschein(NameMieter):
     pdf = FPDF()
@@ -192,7 +232,13 @@ def create_rueckgabeschein(NameMieter):
     pdf.cell(200, 10, txt="Unterschrift Verleih:", new_x="LMARGIN", new_y="NEXT")
     pdf.cell(200, 10, txt="Unterschrift Geschäftsstelle:", new_x="LMARGIN", new_y="NEXT")
     pdf.cell(200, 10, txt="für Abrechnung erfolgt:", new_x="LMARGIN", new_y="NEXT")
-    pdf.output("rueckgabeschein_"+NameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+".pdf")
+    fname = "rueckgabeschein_"+NameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+".pdf"
+    versuche = 1
+    while os.path.exists(fname):
+        fname = "rueckgabeschein_"+NameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+"_"+str(versuche)+".pdf"
+        versuche += 1
+    pdf.output(fname)
+    st.write("PDF "+fname+" erstellt")
 
 def create_abholschein(NameMieter, schuhCodeLeihBeginn):
     pdf = FPDF()
@@ -206,7 +252,13 @@ def create_abholschein(NameMieter, schuhCodeLeihBeginn):
     pdf.cell(200, 10, txt="Der Mieter hat die Schlittschuhe in einem einwandfreien Zustand übernommen:", new_x="LMARGIN", new_y="NEXT")
     pdf.cell(200, 10, txt="Unterschrift Mieter:", new_x="LMARGIN", new_y="NEXT")
     pdf.cell(200, 10, txt="Unterschrift MERC:", new_x="LMARGIN", new_y="NEXT")
-    pdf.output("abholschein_"+NameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+".pdf")
+    fname = "abholschein_"+NameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+".pdf"
+    versuche = 1
+    while os.path.exists(fname):
+        fname = "abholschein_"+NameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+"_"+str(versuche)+".pdf"
+        versuche += 1
+    pdf.output(fname)
+    st.write("PDF "+fname+" erstellt")
 
 if __name__ == "__main__":
     if "randomSeed" not in st.session_state:
@@ -580,7 +632,8 @@ if __name__ == "__main__":
                         conn.close()
                         updateVertragDict()
                         st.write("Vertrag angelegt")
-                        create_vertrag(anrede+" "+NameMieter,
+                        anrede_ = anrede+" " if anrede != "Keine Angabe" else ""
+                        create_vertrag(anrede_+NameMieter,
                                        NameSportler,
                                        Geburtsdatum,
                                        Strasse,
@@ -609,6 +662,145 @@ if __name__ == "__main__":
             action = st.selectbox("Was möchten Sie tun?", options=actionOptions)
             if st.checkbox("Vertragstabelle zeigen?"):
                 st.table(st.session_state.vertraege)
+            if action == actionOptions[1]:
+                indexToWrapUp = st.selectbox("Vertrag zum abschließen auswählen", options=st.session_state.vertraege["VertragDetailIndex"])
+                leihbeginnSchuh = st.session_state.vertraege["SchuhCodeLeihBeginn"][st.session_state.vertraege["VertragDetailIndex"].index(indexToWrapUp)]
+                leihEndeDatum = st.date_input("Datum Leihende")
+                schuhGeschliffen = st.selectbox("Schuhe geschliffen?", options=["nicht relevant","ja","nein"])
+                betragSchonBezahlt = st.number_input("Summe schon bezahlt abgesehn von Kaution (Eher für Langzeitmiete bspw. Spind, relevant)", min_value=0)
+                schuhOptions = st.session_state.schuhInventar["SchuhCodeIndex"]
+                while leihbeginnSchuh in schuhOptions:
+                    try:
+                        schuhOptions.remove(leihbeginnSchuh)
+                    except:
+                        pass
+                schuhOptions = [leihbeginnSchuh] + schuhOptions
+                SchuhCodeLeihEnde = st.selectbox("Schlittschuhnummer Leihende", options=schuhOptions)
+                delta = None
+                spindNummer = None
+                schuhCode = None
+                nameMieter = ""
+                mitgliedsNummer = None
+                leihbeginn = ""
+                kaution = 0.0                
+                messages = []
+                if st.checkbox("Vertragsabschluss berechnen?"):
+                    conn = getDbConnection()
+                    cur = conn.cursor()
+                    out = cur.execute('SELECT LeihbeginnDatum, SpindNummer, SchuhCodeLeihBeginn, BezahlteKaution, NameMieter, MitgliedsNummer FROM vertragDetails WHERE VertragDetailIndex = '+str(indexToWrapUp))
+                    for row in out.fetchall():
+                        leihbeginn = row[0]
+                        spindNummer = row[1]
+                        schuhCode = row[2]
+                        kaution = row[3]
+                        nameMieter = row[4]
+                        mitgliedsNummer = row[5]
+                        delta = leihEndeDatum - datetime.date.fromisoformat(leihbeginn)
+                        break
+                    cur.close()
+                    conn.close()
+                    if delta is None:
+                        st.write("Mietdauer konnte nicht festgestellt werden")
+                    else:
+                        uebersicht = {"Bezahlte Kaution":-kaution, "Betrag schon bezahlt": -betragSchonBezahlt}
+                        months = delta.days // 30.4375
+                        remainingDays = delta.days - months*30.4375
+                        remainingWeeks = np.rint(remainingDays / 7)
+                        if schuhCode is not None:
+                            ind_ = st.session_state.schuhInventar["SchuhCodeIndex"].index(schuhCode) if schuhCode in st.session_state.schuhInventar["SchuhCodeIndex"] else 0
+                            SchuhKategorie = st.session_state.schuhInventar["SchuhKategorie"][ind_] if ind_ != 0 else "kunstlauf"
+                            monatsKosten = st.session_state.kostenTabelle["KlSchuhe1Monat"]
+                            wochenKosten = st.session_state.kostenTabelle["KlSchuhe1Woche"]
+                            schleifGebuehr = st.session_state.kostenTabelle["KlSchleifGebuehr"]
+                            if "schnelllauf" in SchuhKategorie.replace(" ","").lower():
+                                monatsKosten = st.session_state.kostenTabelle["SlSchuhe1Monat"]
+                                wochenKosten = st.session_state.kostenTabelle["SlSchuhe1Woche"]
+                                schleifGebuehr = st.session_state.kostenTabelle["SlSchleifGebuehr"]
+                            uebersicht["Monatsgebühr"] = months*monatsKosten
+                            uebersicht["Wochengebühr"] = remainingWeeks*wochenKosten
+                            if schuhGeschliffen == "nein":
+                                uebersicht["Schleifgebühr"] = schleifGebuehr
+                        if spindNummer is not None:
+                            spindKostenMonat = st.session_state.kostenTabelle["SpindGebuehrMonat"]
+                            spindKostenWoche = st.session_state.kostenTabelle["SpindGebuehrWoche"]
+                            uebersicht["Monatsgebühr Spind"] = months*spindKostenMonat
+                            uebersicht["Wochengebühr Spind"] = remainingWeeks*spindKostenWoche
+                        nochOffen = 0.0
+                        verleihKosten = 0.0
+                        for v in uebersicht.values():
+                            nochOffen += v
+                            if v >= 0.0:
+                                verleihKosten += v
+                        uebersicht["Noch zu zahlender Restbetrag"] = nochOffen
+                        uebersicht["Gesamt Verleihkosten"] = verleihKosten
+                        st.write("Offen: ", uebersicht["Noch zu zahlender Restbetrag"])
+                        if st.button("Vertragsabschluß erstellen?"):
+                            conn = getDbConnection()
+                            cur = conn.cursor()
+                            if SchuhCodeLeihEnde is None:
+                                SchuhCodeLeihEnde = 'NULL'
+                            else:
+                                SchuhCodeLeihEnde = str(SchuhCodeLeihEnde)
+                            if schuhGeschliffen == "ja":
+                                schuhGeschliffen = "True"
+                            elif schuhGeschliffen == "nein":
+                                schuhGeschliffen = "False"
+                            else:
+                                schuhGeschliffen = "NULL"
+                            cur.execute('UPDATE vertragDetails SET SchuheGeschliffen = '+schuhGeschliffen+', BearbeiterLeihEnde = "'+st.session_state.userId+'", VertragBeendet = True, SchuhCodeLeihEnde = '+SchuhCodeLeihEnde+', LeihEnde = "'+leihEndeDatum.isoformat()+'", OffenBeiVertragsende = '+str(uebersicht["Noch zu zahlender Restbetrag"])+' WHERE VertragDetailIndex = '+str(indexToWrapUp))
+                            conn.commit()
+                            cur.close()
+                            conn.close()
+                            updateVertragDict()
+                            messages.append("Vertrag abgeschlossen")
+                            pdf = FPDF()
+                            pdf.add_page()
+                            pdf.set_font("Helvetica", size=14)
+                            pdf.cell(200, 10, txt="Abrechnung des Mietvertrages für Leihschlittschuhe/Spind", align='C', new_x="LMARGIN", new_y="NEXT")
+                            pdf.set_font("Helvetica", size=10)
+                            pdf.cell(200, 10, txt="Vertrag Index im DB: "+str(indexToWrapUp), new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="Name des Mieters: "+nameMieter, new_x="LMARGIN", new_y="NEXT")
+                            if mitgliedsNummer is not None:
+                                pdf.cell(200, 10, txt="Mitgliedsnummer: "+nameMieter, new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="Schlittschuhnummer: "+SchuhCodeLeihEnde, new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="Bezahlte Kaution: "+str(uebersicht["Bezahlte Kaution"]), new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="Namenszeichen MERC:", new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="Leihbeginn: "+leihbeginn, new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="Leihende: "+leihEndeDatum.isoformat(), new_x="LMARGIN", new_y="NEXT")
+                            if "Monatsgebühr" in uebersicht:
+                                pdf.cell(200, 10, txt="Monatsgebühr: "+str(uebersicht["Monatsgebühr"]), new_x="LMARGIN", new_y="NEXT")
+                            if "Wochengebühr" in uebersicht:
+                                pdf.cell(200, 10, txt="Wochengebühr: "+str(uebersicht["Wochengebühr"]), new_x="LMARGIN", new_y="NEXT")
+                            if "Monatsgebühr Spind" in uebersicht:
+                                pdf.cell(200, 10, txt="Monatsgebühr Spind: "+str(uebersicht["Monatsgebühr Spind"]), new_x="LMARGIN", new_y="NEXT")
+                            if "Wochengebühr Spind" in uebersicht:
+                                pdf.cell(200, 10, txt="Wochengebühr Spind: "+str(uebersicht["Wochengebühr Spind"]), new_x="LMARGIN", new_y="NEXT")
+                            if uebersicht["Betrag schon bezahlt"] < 0.0:
+                                pdf.cell(200, 10, txt="Betrag schon bezahlt: "+str(uebersicht["Betrag schon bezahlt"]), new_x="LMARGIN", new_y="NEXT")
+                            if "Schleifgebühr" in uebersicht:
+                                pdf.cell(200, 10, txt="Schleifgebühr: "+str(uebersicht["Schleifgebühr"]), new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="Gesamt Verleihkosten: "+str(uebersicht["Gesamt Verleihkosten"]), new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="Auszahlung: "+str(-uebersicht["Noch zu zahlender Restbetrag"] if uebersicht["Noch zu zahlender Restbetrag"] < 0.0 else 0), new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="Einzug: "+str(uebersicht["Noch zu zahlender Restbetrag"] if uebersicht["Noch zu zahlender Restbetrag"] > 0.0 else 0), new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="Abgerechnet/Betrag erhalten, Unterschrift Mieter:", new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="", new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="", new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="Ort, Datum:", new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="", new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="", new_x="LMARGIN", new_y="NEXT")
+                            pdf.cell(200, 10, txt="Name, Unterschrift MERC:", new_x="LMARGIN", new_y="NEXT")
+                            fname = "abrechnung_"+nameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+".pdf"
+                            versuche = 1
+                            while os.path.exists(fname):
+                                fname = "abrechnung_"+nameMieter.replace(" ","")+"_"+datetime.date.today().isoformat()+"_"+str(versuche)+".pdf"
+                                versuche += 1
+                            pdf.output(fname)                       
+                            messages.append("PDF "+fname+" erstellt")
+                    if messages:
+                        for message in messages:
+                            st.write(message)
+                            
+
             if action == actionOptions[0]:
                 indexToKill = st.selectbox("Vertrag nach VertragDetailIndex löschen", options=st.session_state.vertraege["VertragDetailIndex"])
                 if st.button("Vertrag löschen?"):
@@ -644,7 +836,8 @@ if __name__ == "__main__":
                         KursNummer = row[18]
                         BezahlteKaution = row[19]
                         BezahlMethode = row[21]
-                        create_vertrag(Anrede+" "+NameMieter,
+                        Anrede_ = Anrede+" " if Anrede != "Keine Angabe" else ""
+                        create_vertrag(Anrede_+NameMieter,
                                        NameSportler,
                                        Geburtsdatum,
                                        Strasse,
@@ -728,11 +921,15 @@ if __name__ == "__main__":
                             gesamtErgebnis.update(thing)
                             intersectedErgebnis.intersection(thing)
                     if len(gesamtErgebnis) > 0:
-                        st.write("Alle möglichen Treffer (VertragDetailIndex): ", gesamtErgebnis)
+                        st.write("Alle möglichen Treffer")
+                        filteredGesamt = updateVertragDict(list(gesamtErgebnis))
+                        st.table(filteredGesamt)
                     else:
                         st.write("Keine Treffer")
                     if len(intersectedErgebnis) > 0:
-                        st.write("Überschneidungen gesamt (VertragDetailIndex): ", intersectedErgebnis)
+                        st.write("Überschneidungen gesamt")
+                        filteredIntersect = updateVertragDict(list(intersectedErgebnis))
+                        st.table(filteredIntersect)
                     else:
                         st.write("Keine Überschneidungen")
                     
