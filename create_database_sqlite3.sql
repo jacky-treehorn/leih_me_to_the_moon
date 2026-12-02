@@ -85,7 +85,7 @@ CREATE TABLE vertragDetails(
     BezahlteKaution      FLOAT,
 	SchuheGeschliffen	 BOOLEAN DEFAULT FALSE,
 	BezahlMethode		 TEXT,
-	VertragBeendet	     BOOLEAN DEFAULT FALSE
+	VertragBeendet	     BOOLEAN DEFAULT FALSE,
     CONSTRAINT FkBearbeiterBeginn FOREIGN KEY (BearbeiterLeihBeginn) REFERENCES users(UserIndex),
     CONSTRAINT FkBearbeiterEnde   FOREIGN KEY (BearbeiterLeihEnde)   REFERENCES users(UserIndex),
     CONSTRAINT FkSchuhCode        FOREIGN KEY (SchuhCodeLeihBeginn)  REFERENCES schuhCodes(SchuhCodeIndex),
